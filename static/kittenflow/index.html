@@ -111,6 +111,179 @@ body {
 <meta name="twitter:image" content="https://nerdgeekhero.com/kittenflow/social.png">
 <meta name="twitter:image:alt" content="Kitten Flow: a tuxedo cat and other pixel pictures in wooden frames">
 <link rel="canonical" href="https://nerdgeekhero.com/kittenflow/">
+<script>
+// Crash reporting for the web build, through Sentry (nerdgeekhero/kittenflow).
+// tools/publish_web.sh inlines this file into index.html's <head>, in place
+// of the kf:crash-reporting comment that export_presets.cfg's head_include
+// leaves there, and fills in the release. A page exported any
+// other way (the editor's Run in Browser) has no marker filled and reports
+// nothing.
+//
+// Sentry's Loader Script, which publish_web.sh adds right after this
+// script (window.sentryOnLoad has to exist first), is a small stub: the full SDK
+// downloads only once there is something to send, so a game that never
+// errors loads nothing more.
+//
+// What gets reported:
+// - uncaught JavaScript errors and promise rejections (the loader's own
+//   handlers), which is where an engine abort in the wasm surfaces;
+// - Godot's own engine and script errors, forwarded by game/crash_reporter.gd
+//   through window.kfCrash.report();
+// - the game failing to start (the page's status notice shows an error);
+// - the WebGL context being lost (the GPU process crashed or was reset);
+// - a session that ended while the game was on screen, without the page
+//   being hidden or closed first: the tab or browser crashed (for example
+//   ran out of memory), reported when the game is next opened.
+// Each report carries the game's last context (screen, level, deal, build)
+// and its last log lines. No personal data: sendDefaultPii stays off.
+(function () {
+	'use strict';
+	var RELEASE = 'kittenflow@7413c51';
+	var SESSION_KEY = 'kittenflow.session';
+	var LOG_LINES = 40;
+	var log = [];
+	var context = null;
+
+	// Sentry's loader defines window.Sentry; a blocker may stop it loading.
+	function sentry() {
+		return window.Sentry || null;
+	}
+
+	function now() {
+		return Date.now() / 1000;
+	}
+
+	function remember(open) {
+		try {
+			localStorage.setItem(SESSION_KEY, JSON.stringify({ open: open, at: now(), release: RELEASE, context: context }));
+		} catch (e) {
+			// Private browsing or storage disabled: no crash detection.
+		}
+	}
+
+	window.kfCrash = {
+		// One line the game printed; kept for the next report.
+		log: function (line, isError) {
+			log.push({ timestamp: now(), category: 'godot', level: isError ? 'error' : 'info', message: String(line) });
+			if (log.length > LOG_LINES) {
+				log.shift();
+			}
+		},
+		// What the game is showing, as JSON: {screen, level, deal, ...}.
+		context: function (json) {
+			try {
+				context = JSON.parse(json);
+			} catch (e) {
+				return;
+			}
+			remember(document.visibilityState !== 'hidden');
+		},
+		// A Godot error, as JSON: {level, type, value, frames}. Frames run
+		// oldest call first, the way Sentry lists them.
+		report: function (json) {
+			var e;
+			try {
+				e = JSON.parse(json);
+			} catch (err) {
+				return;
+			}
+			if (!sentry()) {
+				return;
+			}
+			sentry().captureEvent({
+				level: e.level || 'error',
+				exception: { values: [{
+					type: e.type || 'GodotError',
+					value: e.value || '',
+					mechanism: { type: 'godot', handled: false },
+					stacktrace: e.frames && e.frames.length ? { frames: e.frames } : undefined,
+				}] },
+				tags: { source: 'godot' },
+			});
+		},
+	};
+
+	window.sentryOnLoad = function () {
+		var host = window.location.hostname;
+		Sentry.init({
+			release: RELEASE,
+			environment: (host === 'nerdgeekhero.com' || host === 'www.nerdgeekhero.com') ? 'production' : 'development',
+			sendDefaultPii: false,
+			beforeSend: function (event) {
+				if (context) {
+					event.contexts = event.contexts || {};
+					event.contexts.game = context;
+					event.tags = event.tags || {};
+					if (context.screen) {
+						event.tags.screen = String(context.screen);
+					}
+					if (context.level) {
+						event.tags.game_level = String(context.level);
+					}
+				}
+				if (log.length) {
+					event.breadcrumbs = (event.breadcrumbs || []).concat(log);
+				}
+				return event;
+			},
+		});
+	};
+
+	// The last visit ended without the page being hidden: it crashed.
+	var last = null;
+	try {
+		last = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+	} catch (e) {
+		last = null;
+	}
+	remember(true);
+	// Hidden (another tab or app, the screen locked) or closing is a normal
+	// end: a mobile browser may discard a hidden tab without warning.
+	document.addEventListener('visibilitychange', function () {
+		remember(document.visibilityState !== 'hidden');
+	});
+	window.addEventListener('pagehide', function () {
+		remember(false);
+	});
+	window.addEventListener('pageshow', function () {
+		remember(true);
+	});
+
+	// By DOMContentLoaded the loader script, which follows this one, has run.
+	document.addEventListener('DOMContentLoaded', function () {
+		if (!sentry()) {
+			return;
+		}
+		if (last && last.open) {
+			sentry().captureMessage('Previous session ended unexpectedly', {
+				level: 'warning',
+				tags: { source: 'session' },
+				extra: { ended_near: new Date(last.at * 1000).toISOString(), last_release: last.release, last_context: last.context },
+			});
+		}
+		var canvas = document.getElementById('canvas');
+		if (canvas) {
+			canvas.addEventListener('webglcontextlost', function () {
+				sentry().captureMessage('WebGL context lost', { level: 'error', tags: { source: 'webgl' } });
+			});
+		}
+		// The page's loader shows startup failures (missing browser
+		// features, a download that failed) in #status-notice.
+		var notice = document.getElementById('status-notice');
+		if (notice && window.MutationObserver) {
+			var reported = false;
+			new MutationObserver(function () {
+				var text = (notice.textContent || '').trim();
+				if (!reported && text) {
+					reported = true;
+					sentry().captureMessage('Game failed to start: ' + text.slice(0, 300), { level: 'error', tags: { source: 'startup' } });
+				}
+			}).observe(notice, { childList: true, subtree: true, characterData: true });
+		}
+	});
+})();
+</script>
+<script src="https://js.sentry-cdn.com/0f3ff290ced4cc24d1bff52c175e546e.min.js" crossorigin="anonymous"></script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -129,7 +302,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"index.20261218220401.pck","experimentalVK":false,"fileSizes":{"index.20261218220401.pck":2061480,"index.wasm":39509339},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"index.20261221195029.pck","experimentalVK":false,"fileSizes":{"index.20261221195029.pck":2137692,"index.wasm":39509339},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
