@@ -13,7 +13,11 @@ the hood. A commit can't name itself, so the newest entry has no commit in
 brackets; fill it in when adding the next one. The game's What's new card
 and nerdgeekhero.com/kittenflow/changelog.txt show this file.
 
-## Build 53 · 2026-12-21
+## Build 55 · 2026-12-21
+
+- **Fixed:** the What's new card said the release notes couldn't be loaded.
+
+## Build 53 · 2026-12-21 (`eca479d`)
 
 - **What's new:** tap the build number at the bottom of the menu to read
   these release notes. They're also at
