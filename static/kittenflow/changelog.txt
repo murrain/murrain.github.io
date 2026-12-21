@@ -1,0 +1,165 @@
+# Changelog
+
+One entry per build published to nerdgeekhero.com/kittenflow, newest first.
+A build's number is the commit count it was published from (shown on the
+main menu); the commit in brackets is the one it was built from, which is
+also its Sentry release (`kittenflow@<commit>`) from build 51 on. Builds 20
+to 31 came before the menu showed a build number and are numbered here the
+same way.
+
+When publishing, add an entry above the last one, in the commit that gets
+published: what players will notice first, then fixes, then changes under
+the hood. A commit can't name itself, so the newest entry has no commit in
+brackets; fill it in when adding the next one. The game's What's new card
+and nerdgeekhero.com/kittenflow/changelog.txt show this file.
+
+## Build 53 · 2026-12-21
+
+- **What's new:** tap the build number at the bottom of the menu to read
+  these release notes. They're also at
+  nerdgeekhero.com/kittenflow/changelog.txt.
+
+## Build 51 · 2026-12-21 (`7413c51`)
+
+**Harder after level 100.** Levels 1-100 are unchanged, so new players get
+the same start. From level 101 each ten levels have fewer easy and medium
+puzzles: 1 easy, 4 medium, 4 hard and 1 extreme, and from level 201
+1 easy, 3 medium, 5 hard and 1 extreme. Levels 101-632 and their showcase
+deals are rebuilt. A casual player who won about 41% of games on levels
+51-100 now wins about 33% on 101-200 and 28% from 201 on.
+
+- **Breathers after 100:** one level in ten is a plain breather, with no
+  sleepy, frozen or locked carriers and no heavy blocks. Chains and mystery
+  carriers still appear on these levels. Before, about one level in five
+  was a breather.
+- **Hard and extreme levels can't be won by tapping at random.** Some were
+  (hard level 577 94% of the time, extreme level 330 90%). Every new hard
+  and extreme puzzle is now checked against random tapping too.
+
+Under the hood:
+- Crash reporting through Sentry: errors in the game, failures to start, a
+  lost WebGL context, and tabs that crashed mid-game (reported on the next
+  visit). Reports carry the screen, level and deal, and no personal data.
+  Sentry's code downloads only when there is something to report.
+- Fixed puzzles occasionally being built with debuffs that didn't fit their
+  winning order. These were caught and rejected before shipping, but they
+  logged errors and wasted build time.
+- The level builder tries a few more seeds before giving a level an easier
+  band than scheduled.
+
+## Build 46 · 2026-12-18 (`8f7e13f`)
+
+- **Smoother play screen:** the picture is redrawn in pieces, only where a
+  cat just took a tile. On big showcase pictures the slowest frames while
+  cats run drop from 13.5 ms to 3.8 ms. The menu's picture no longer
+  redraws on every frame.
+- **Fixed:** an undo, retry or level switch made while cats were running
+  could let a cat take a tile from the freshly reset picture, leaving it out
+  of step with the game (about 1 undo in 30 made mid-run). After switching
+  to a smaller picture this caused script errors.
+- Under the hood: the rules engine runs 35-45% faster, and rating a
+  puzzle's difficulty costs a quarter less.
+
+## Build 39 · 2026-12-18 (`9a7f622`)
+
+**UI polish.**
+- New font (Fredoka) for all text.
+- Pictures are crisp at any screen size. One light outline marks the edge
+  cats can reach, and small tiles read as pixel art.
+- The top bar shows the level with its difficulty on a colored chip beside
+  it. Undo and +Slot show how many uses are left.
+- Only a stack's front carrier has ears, and stacks slide up after a tap.
+- Result and story cards pop in over a warm shade. The result card sits at
+  the bottom, so the picture and stuck slots stay in view.
+- The menu has a new logo and the board's wooden frame. Screens fade into
+  each other, and the level arrows repeat, faster and faster, while held.
+- **Fixed:** the background never drew (no gradient, paw prints piled in a
+  corner). On desktop browsers the game hugged the left edge; it is now
+  centred. The game-over card ran off the screen on its longest message.
+
+## Build 38 · 2026-12-18 (`6b68d1d`)
+
+- **Five deals per showcase level.** Each new attempt at a showcase level
+  plays the next of five deals, so extreme showcases can't be memorized.
+  Each extra deal has a theme that leans on one mechanic (Nap Time, Deep
+  Freeze, Lockdown, Heavy Lifting, Chain Gang, Mystery Box), named in a hint
+  when it starts.
+- **Update banner:** when a newer build is published, a thin banner across
+  the top offers a reload. The game checks at launch and every hour.
+
+## Build 36 · 2026-12-17 (`26fa7db`)
+
+- **Power-ups carry over** between levels and app restarts. New players
+  start with 2 slots and 3 undos, and each attempt gets one free undo. First
+  clears earn more: hard +1 Undo, extreme +1 Slot, a story finale +1 Slot,
+  and every 3 clean clears +1 Undo. You can hold up to 5 slots and 9 undos.
+  After 3 losses on a level with no slots left, that level gives a free slot
+  each attempt until it's cleared.
+- **Gentler start:** no extreme levels before the level-50 showcase. Each
+  complication starts small and grows over about 50 levels, instead of
+  jumping to its full amount. Levels 1-50 average about 2.5 chains (was 7.5).
+- **Breather levels:** about one level in five is calm (no complications)
+  or light (two chains at most, no debuffs).
+- **Fixed:** the back, next and undo arrows showed as empty boxes on iOS.
+  They are drawn icons now.
+- Thinner tile edges, so big pictures no longer look like a heavy grid.
+
+## Build 34 · 2026-12-17 (`85d5011`)
+
+**Four new mechanics**, each introduced gently:
+- **Sleepy** carriers (from level 100): their cats nap for 2-3 taps before
+  fetching.
+- **Frozen** carriers (150+): can't be tapped until enough taps have been
+  made.
+- **Locked** carriers (200+): open once their key color is cleared.
+- **Heavy blocks** (250+): 4x4 patches of one color that need 25-90 cats
+  and clear all at once.
+
+Also:
+- The build number shows on the main menu.
+- Chains to a partner hidden further down a stack now point at where it
+  really is.
+
+## Build 31 · 2026-12-17 (`d72a6f0`)
+
+- **632 levels**, with 305 new pictures from level 333 on, organized by
+  theme and mixed so subjects alternate.
+- **Pip's stories:** three five-level stories starring Pip, the tuxedo cat:
+  A Rainy Day Out (levels 346-350), The Night Market (371-375) and The
+  Stargazer (396-400). A storybook page opens each chapter.
+- **Showcase levels:** levels 50, 100, 150, 200, 250 and 300, then every
+  25th level, are extreme levels with detailed showcase pictures.
+- **Complications arrive one at a time:** chains from level 2, mystery
+  carriers from 26, veils from 51.
+- **Fixed:** taps beside or below the stacks no longer spend a move. The
+  last level shows a completion card, and a level that fails to load says
+  so.
+
+## Build 23 · 2026-12-17 (`f4f13cc`)
+
+- The tuxedo cat is the game's mascot: on the app icon, the loading screen
+  and the menu.
+- Links to the game show a title, tagline and picture when shared in
+  iMessage, Discord and other apps.
+
+## Build 22 · 2026-12-17 (`c00a4ed`)
+
+- **New look:** a cozy cat-cafe theme with chunky buttons, a paw-print
+  backdrop, a framed board, a cat bed, cushion slots and cat-carrier
+  carriers. The menu shows a framed picture and a level picker.
+- **Phone-friendly:** the game fills the width of a phone browser, and text,
+  buttons and carriers are larger.
+- **Fixed:** +1 Slot is offered on game over only when it actually lets
+  play continue. The game-over card says why the cats are stuck.
+
+## Build 20 · 2026-12-17 (`92e8186`)
+
+First web release: 332 levels across 83 original pictures, each proven
+solvable before it ships.
+- Tap a carrier to send its cats to fetch tiles of their color. Fill the
+  slots with carriers that can't finish and the game is over.
+- Difficulty bands from easy to extreme. Harder levels use more colors,
+  including small detail colors that are easy to miss.
+- Linked carriers joined by chains, and mystery and veiled carriers.
+- Undo and +1 Slot power-ups.
+- Touch screens and portrait phones.
