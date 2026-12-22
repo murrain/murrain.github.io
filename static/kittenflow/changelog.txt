@@ -13,7 +13,34 @@ the hood. A commit can't name itself, so the newest entry has no commit in
 brackets; fill it in when adding the next one. The game's What's new card
 and nerdgeekhero.com/kittenflow/changelog.txt show this file.
 
-## Build 55 · 2026-12-21
+## Build 59 · 2026-12-21
+
+**Smoother on slower phones.** A board with a couple of hundred cats
+running now draws three to four times faster: on the biggest pictures a
+frame takes 9-11 ms in a desktop browser, down from 32-44 ms. With the
+processor slowed to a sixth of its speed, to stand in for an older phone,
+the same boards go from 4-6 frames a second to 41-45. Nothing should look
+different. These were measured in a desktop browser, not on a phone.
+
+- **Cats** are stamped from a sheet that is painted once per color. Before,
+  each cat was drawn from some twenty shapes on every frame.
+- **The picture, the paw prints, the bed, slots and stacks** are drawn in
+  about 40 draw calls a frame. A quiet board took 360-500 before, and a
+  busy one up to 3,200.
+- **A sliding stack** copies its carriers from a sheet where it used to
+  rebuild each from shapes on every frame, and a cat reaching a tile only
+  redraws its slot's count.
+
+Under the hood:
+- The picture's tiles and its outline are copies of one square kept on the
+  graphics card. A cat taking a tile hides a few copies; nothing is
+  repainted.
+- Carriers, chains, padlocks and frost are painted once per level onto a
+  sheet and copied from it. A row of cats is painted when the first cat of
+  its color is sent.
+- Opening a level takes about as long as before.
+
+## Build 55 · 2026-12-21 (`228948d`)
 
 - **Fixed:** the What's new card said the release notes couldn't be loaded.
 
