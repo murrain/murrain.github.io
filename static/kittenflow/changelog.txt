@@ -13,7 +13,39 @@ the hood. A commit can't name itself, so the newest entry has no commit in
 brackets; fill it in when adding the next one. The game's What's new card
 and nerdgeekhero.com/kittenflow/changelog.txt show this file.
 
-## Build 59 · 2026-12-21
+## Build 64 · 2026-12-21
+
+**Quicker taps, and levels open without a pause.** With the processor
+slowed to a quarter of its speed, to stand in for a phone, the frame a tap
+lands in takes 6 ms where it took 9, and the slowest of them 12 ms, down
+from 25. Opening a level held the screen for 60-140 ms; that is now
+24-33 ms, and 70 ms for the first level of a visit. Nothing should look
+different. These were measured in a desktop browser, not on a phone.
+
+- **A tap** paints the bed, slots and stacks once. Before, the frame of a
+  tap painted them twice. Its cats are made as they set off, a few a
+  frame, where they were all made in the tap's frame.
+- **A color's first cat** no longer waits for its row of the cat sheet to
+  be painted. The rows and the carriers' boxes are painted in a level's
+  first frames, a color a frame.
+- **Opening a level:** a level is read and proven solvable ahead of the
+  tap that opens it, a little each frame: the picked level while the menu
+  is up, the next level under a win card, and the next deal once the cats
+  are stuck. Retry in the middle of a level still loads on the spot.
+- **The menu** comes up a little sooner. It read 23 pictures for its frame
+  before showing anything; it now reads each as its turn comes. The framed
+  picture no longer changes while a level is played.
+
+Under the hood:
+- The tables only the solver's search needs are built when a search first
+  asks for them, not with every level.
+- `tools/web_profile.mjs` plays levels in the web build in headless Chrome
+  and reports frame times by level and phase. The numbers above are its.
+- The publish script finds the Godot editor and the site repo from the
+  environment or a git-ignored `.local.env`, so each machine keeps them
+  where it likes.
+
+## Build 59 · 2026-12-21 (`74b2013`)
 
 **Smoother on slower phones.** A board with a couple of hundred cats
 running now draws three to four times faster: on the biggest pictures a
