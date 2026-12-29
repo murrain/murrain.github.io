@@ -13,7 +13,27 @@ the hood. A commit can't name itself, so the newest entry has no commit in
 brackets; fill it in when adding the next one. The game's What's new card
 and nerdgeekhero.com/kittenflow/changelog.txt show this file.
 
-## Build 65 · 2026-12-28
+## Build 66 · 2026-12-29
+
+**Levels 633 to 1000, for experts.** 368 new levels, with 335 new
+pictures in four new themes: cats dressed as film heroes and villains,
+comic-book heroes and villains, anime and Japanese festivals and food, and
+fairy tales, myths and legends. The new pictures are bigger and more
+detailed than the old ones, and no picture repeats before level 1000.
+
+- **Harder from level 651:** no more easy levels, and three extreme levels
+  in every ten where there was one. Extreme levels have more carriers
+  (90-108) and one more of each debuff.
+- **Famous paintings with cats** on the showcase levels from 650: the
+  great wave, a pearl earring, a scream on a bridge, a smiling portrait, a
+  birth on a shell, a farmhouse couple, a golden kiss, two reaching paws,
+  and a starry night over the rooftops for level 1000.
+
+Under the hood:
+- `tools/render_art.py` draws pictures side by side as one PNG, for
+  looking them over.
+
+## Build 65 · 2026-12-28 (`fb5bd7b`)
 
 **Easier on the battery.** The game now paints the screen only when
 something on it has changed. While you think about your next tap, and on
