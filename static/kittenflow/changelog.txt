@@ -13,7 +13,24 @@ the hood. A commit can't name itself, so the newest entry has no commit in
 brackets; fill it in when adding the next one. The game's What's new card
 and nerdgeekhero.com/kittenflow/changelog.txt show this file.
 
-## Build 64 · 2026-12-21
+## Build 65 · 2026-12-28
+
+**Easier on the battery.** The game now paints the screen only when
+something on it has changed. While you think about your next tap, and on
+the menu between pictures, it paints nothing; before, it painted the same
+picture 60 times a second. With cats running it works as it did. Measured
+in a desktop browser, not on a phone.
+
+- **The menu** sits in the middle of a tall screen from the start. It sat
+  at the top until the screen was first resized or turned.
+- **Coming back** to the game from another tab or app paints the screen
+  once, in case the browser let go of the picture meanwhile.
+
+Under the hood:
+- `tools/web_profile.mjs` reports how many frames the engine drew in each
+  phase: 0 of 90 on the menu and on a level waiting for a tap.
+
+## Build 64 · 2026-12-21 (`b1d584b`)
 
 **Quicker taps, and levels open without a pause.** With the processor
 slowed to a quarter of its speed, to stand in for a phone, the frame a tap
