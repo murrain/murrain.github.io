@@ -13,7 +13,14 @@ the hood. A commit can't name itself, so the newest entry has no commit in
 brackets; fill it in when adding the next one. The game's What's new card
 and nerdgeekhero.com/kittenflow/changelog.txt show this file.
 
-## Build 66 · 2026-12-29
+## Build 69 · 2026-12-29
+
+- **Performance samples:** one visit in five times how smoothly the game
+  runs and, after a little play, sends one anonymous summary: frame and
+  tap times, the screen size and the graphics chip. Nothing identifies
+  you. It helps find the phones the game is slow on.
+
+## Build 66 · 2026-12-29 (`69c5521`)
 
 **Levels 633 to 1000, for experts.** 368 new levels, with 335 new
 pictures in four new themes: cats dressed as film heroes and villains,
