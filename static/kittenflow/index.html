@@ -136,22 +136,27 @@ body {
 // - a session that ended while the game was on screen, without the page
 //   being hidden or closed first: the tab or browser crashed (for example
 //   ran out of memory), reported when the game is next opened.
-// And from a share of page loads (PERF_SHARE), once, a performance sample:
-// the game's frame times (game/frame_sampler.gd) with the graphics chip and
-// screen size, as one Sentry log (Explore > Logs), not an issue.
+// And, once, a performance sample when play was slow (the game decides,
+// game/frame_sampler.gd), or from one page in BASELINE_EVERY when it wasn't:
+// the game's frame times with the graphics chip and screen size, as one
+// Sentry log (Explore > Logs), not an issue.
 // Each report carries the game's last context (screen, level, deal, build)
 // and its last log lines. No personal data: sendDefaultPii stays off.
 (function () {
 	'use strict';
-	var RELEASE = 'kittenflow@a6f74f0';
+	var RELEASE = 'kittenflow@e1439c8';
 	var SESSION_KEY = 'kittenflow.session';
 	var LOG_LINES = 40;
 	var log = [];
 	var context = null;
-	// The share of page loads that send a performance sample; ?perf=1 makes
-	// this one send (on your own phone, say).
-	var PERF_SHARE = 0.2;
-	var PERF_WANTED = Math.random() < PERF_SHARE || /[?&]perf=1(&|$)/.test(window.location.search);
+	// ?perf=1 sends a performance sample however smooth play was (on your
+	// own phone, say).
+	var PERF_FORCED = /[?&]perf=1(&|$)/.test(window.location.search);
+	// Slow play is always sent; smooth play from one page in BASELINE_EVERY,
+	// with that as its weight, so that for each graphics chip the slow
+	// samples can be set against how many players it has.
+	var BASELINE_EVERY = 10;
+	var PERF_BASELINE = Math.random() < 1 / BASELINE_EVERY;
 	var perfSent = false;
 	// The SDK, pinned. To move to a newer one, change the version and set the
 	// hash to the file's: openssl dgst -sha384 -binary bundle.logs.metrics.min.js | openssl base64 -A
@@ -211,6 +216,12 @@ body {
 			flat.viewport = s.viewport.join('x');
 		}
 		add('', device);
+		if (s.slow) {
+			flat.slow = String(s.slow);
+		}
+		flat.stretches = s.stretches || 0;
+		// How many pages this sample stands for.
+		flat.weight = s.slow === 'none' ? BASELINE_EVERY : 1;
 		return flat;
 	}
 
@@ -345,9 +356,13 @@ body {
 			}
 			remember(document.visibilityState !== 'hidden');
 		},
-		// Whether this page load sends a performance sample (game/frame_sampler.gd).
-		perfWanted: PERF_WANTED,
-		// The game's frame times, as JSON (FrameSampler.summary()): sent once,
+		// Whether the game times its frames (game/frame_sampler.gd), and
+		// whether it sends a sample however smooth play was.
+		perfWanted: true,
+		perfForced: PERF_FORCED,
+		perfBaseline: PERF_BASELINE,
+		// The game's frame times, as JSON (FrameSampler.summary(), with "slow":
+		// why, or "forced"): sent once,
 		// with the graphics chip and the screen, as a Sentry log whose
 		// attributes are the numbers and the bands below, apart from the
 		// crashes.
@@ -525,7 +540,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"index.20261229181310.pck","experimentalVK":false,"fileSizes":{"index.20261229181310.pck":3729196,"index.wasm":39509339},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"index.20261229194250.pck","experimentalVK":false,"fileSizes":{"index.20261229194250.pck":3730236,"index.wasm":39509339},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
