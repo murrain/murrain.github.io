@@ -1,5 +1,5 @@
 baseURL = "https://nerdgeekhero.com/"
-languageCode = "en-us"
+locale = "en-us"
 title = "Patrick Smith"
 
 [pagination]
