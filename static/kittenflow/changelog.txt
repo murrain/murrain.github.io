@@ -13,7 +13,14 @@ the hood. A commit can't name itself, so the newest entry has no commit in
 brackets; fill it in when adding the next one. The game's What's new card
 and nerdgeekhero.com/kittenflow/changelog.txt show this file.
 
-## Build 69 · 2026-12-29
+## Build 70 · 2026-12-29
+
+- **Performance samples** now arrive whole: the frame times were cut off
+  before. Under the hood they go to Sentry as logs rather than error
+  reports, and the page fetches Sentry's code itself, a pinned and checked
+  version, only when there is something to send.
+
+## Build 69 · 2026-12-29 (`c7079a0`)
 
 - **Performance samples:** one visit in five times how smoothly the game
   runs and, after a little play, sends one anonymous summary: frame and

@@ -119,14 +119,16 @@ body {
 // other way (the editor's Run in Browser) has no marker filled and reports
 // nothing.
 //
-// Sentry's Loader Script, which publish_web.sh adds right after this
-// script (window.sentryOnLoad has to exist first), is a small stub: the full SDK
-// downloads only once there is something to send, so a game that never
-// errors loads nothing more.
+// Sentry's browser SDK isn't part of the page: this script fetches it from
+// Sentry's CDN only once there is something to send (SDK_URL, checked against
+// SDK_INTEGRITY), so a game that never errors loads nothing more. Until then
+// it catches uncaught errors itself and hands them over when the SDK arrives;
+// a blocker that stops the SDK loading drops them. It's the bundle with Sentry
+// Logs, which the performance samples go to.
 //
 // What gets reported:
-// - uncaught JavaScript errors and promise rejections (the loader's own
-//   handlers), which is where an engine abort in the wasm surfaces;
+// - uncaught JavaScript errors and promise rejections, which is where an
+//   engine abort in the wasm surfaces;
 // - Godot's own engine and script errors, forwarded by game/crash_reporter.gd
 //   through window.kfCrash.report();
 // - the game failing to start (the page's status notice shows an error);
@@ -136,12 +138,12 @@ body {
 //   ran out of memory), reported when the game is next opened.
 // And from a share of page loads (PERF_SHARE), once, a performance sample:
 // the game's frame times (game/frame_sampler.gd) with the graphics chip and
-// screen size, as an info event tagged source:perf.
+// screen size, as one Sentry log (Explore > Logs), not an issue.
 // Each report carries the game's last context (screen, level, deal, build)
 // and its last log lines. No personal data: sendDefaultPii stays off.
 (function () {
 	'use strict';
-	var RELEASE = 'kittenflow@c7079a0';
+	var RELEASE = 'kittenflow@a6f74f0';
 	var SESSION_KEY = 'kittenflow.session';
 	var LOG_LINES = 40;
 	var log = [];
@@ -151,6 +153,14 @@ body {
 	var PERF_SHARE = 0.2;
 	var PERF_WANTED = Math.random() < PERF_SHARE || /[?&]perf=1(&|$)/.test(window.location.search);
 	var perfSent = false;
+	// The SDK, pinned. To move to a newer one, change the version and set the
+	// hash to the file's: openssl dgst -sha384 -binary bundle.logs.metrics.min.js | openssl base64 -A
+	var SDK_URL = 'https://browser.sentry-cdn.com/11.29.0/bundle.logs.metrics.min.js';
+	var SDK_INTEGRITY = 'sha384-SnmVh0gutCG07AtNKB4EiN7DQYZN8CmqZfCysRUpJa+vcrGUe9zdflVrEG0T29+K';
+	var DSN = 'https://0f3ff290ced4cc24d1bff52c175e546e@o4512641254293504.ingest.us.sentry.io/4512641272184832';
+	// 'idle' until something needs sending, then 'loading', 'ready' or 'failed'.
+	var sdk = 'idle';
+	var pending = [];
 
 	// The graphics chip (the browser's WebGL renderer, from the game's own
 	// canvas), the screen in CSS pixels and its pixel ratio, and the core and
@@ -170,14 +180,41 @@ body {
 		}
 		return {
 			gpu: gpu || 'unknown',
-			screen: [window.screen.width, window.screen.height],
+			screen_size: [window.screen.width, window.screen.height],
 			pixel_ratio: Math.round((window.devicePixelRatio || 1) * 100) / 100,
 			cores: navigator.hardwareConcurrency || null,
 			memory_gb: navigator.deviceMemory || null,
 		};
 	}
 
-	// A time in ms as a coarse band, for tags Sentry can count.
+	// The sample as one level of keys (play_interval_p95, taps_p50, gpu, ...),
+	// the shape Sentry log attributes take. "level" in the game's summary is
+	// play.
+	function flatten(s, device) {
+		var flat = {};
+		var add = function (prefix, obj) {
+			for (var key in obj) {
+				if (Object.prototype.hasOwnProperty.call(obj, key)) {
+					var value = obj[key];
+					if (value && typeof value === 'object' && !Array.isArray(value)) {
+						add(prefix + key + '_', value);
+					} else {
+						flat[prefix + key] = Array.isArray(value) ? value.join('x') : value;
+					}
+				}
+			}
+		};
+		add('play_', s.level || {});
+		add('menu_', s.menu || {});
+		add('taps_', s.taps || {});
+		if (s.viewport) {
+			flat.viewport = s.viewport.join('x');
+		}
+		add('', device);
+		return flat;
+	}
+
+	// A time in ms as a coarse band, to group samples by.
 	function band(ms) {
 		if (!(ms > 0)) {
 			return 'none';
@@ -213,10 +250,71 @@ body {
 		return ms <= 9 ? '120fps+' : ms <= 12 ? '90fps' : ms <= 18 ? '60fps' : 'under 60fps';
 	}
 
-	// Sentry's loader defines window.Sentry; a blocker may stop it loading.
-	function sentry() {
-		return window.Sentry || null;
+	// Runs fn(Sentry) once the SDK is here, fetching it if need be. Nothing
+	// happens if it can't be had.
+	function withSentry(fn) {
+		if (sdk === 'ready') {
+			fn(window.Sentry);
+			return;
+		}
+		if (sdk === 'failed') {
+			return;
+		}
+		pending.push(fn);
+		if (sdk === 'idle') {
+			loadSentry();
+		}
 	}
+
+	function loadSentry() {
+		sdk = 'loading';
+		var script = document.createElement('script');
+		script.src = SDK_URL;
+		script.integrity = SDK_INTEGRITY;
+		script.crossOrigin = 'anonymous';
+		script.onload = function () {
+			if (!window.Sentry || !window.Sentry.init) {
+				script.onerror();
+				return;
+			}
+			// The SDK catches uncaught errors itself from here on.
+			window.removeEventListener('error', onError);
+			window.removeEventListener('unhandledrejection', onRejection);
+			startSentry();
+			sdk = 'ready';
+			var calls = pending;
+			pending = [];
+			calls.forEach(function (fn) {
+				try {
+					fn(window.Sentry);
+				} catch (e) {
+					// One report failing doesn't stop the rest.
+				}
+			});
+		};
+		script.onerror = function () {
+			sdk = 'failed';
+			pending = [];
+		};
+		document.head.appendChild(script);
+	}
+
+	function onError(e) {
+		var error = e.error instanceof Error ? e.error : new Error(String(e.message || 'Unknown error'));
+		withSentry(function (S) {
+			S.captureException(error, { mechanism: { type: 'onerror', handled: false } });
+		});
+	}
+
+	function onRejection(e) {
+		var reason = e.reason instanceof Error ? e.reason : new Error('Unhandled rejection: ' + String(e.reason));
+		withSentry(function (S) {
+			S.captureException(reason, { mechanism: { type: 'onunhandledrejection', handled: false } });
+		});
+	}
+
+	window.addEventListener('error', onError);
+	window.addEventListener('unhandledrejection', onRejection);
 
 	function now() {
 		return Date.now() / 1000;
@@ -250,8 +348,9 @@ body {
 		// Whether this page load sends a performance sample (game/frame_sampler.gd).
 		perfWanted: PERF_WANTED,
 		// The game's frame times, as JSON (FrameSampler.summary()): sent once,
-		// with the graphics chip and the screen, as an info event apart from
-		// the crashes (tag source:perf).
+		// with the graphics chip and the screen, as a Sentry log whose
+		// attributes are the numbers and the bands below, apart from the
+		// crashes.
 		perf: function (json) {
 			var s;
 			try {
@@ -259,25 +358,40 @@ body {
 			} catch (err) {
 				return;
 			}
-			if (perfSent || !sentry()) {
+			if (perfSent) {
 				return;
 			}
 			perfSent = true;
 			var device = deviceInfo();
 			var play = s.level || {};
-			var tags = {
-				source: 'perf',
+			var attributes = flatten(s, device);
+			var bands = {
 				gpu: device.gpu.slice(0, 200),
 				tap_p95: band((s.taps || {}).p95),
 				frame_p95: band((play.interval || {}).p95),
 				bound: bound(play),
 				frame_rate: rate((play.interval || {}).p50),
-				pixel_ratio: String(device.pixel_ratio),
 			};
-			s.device = device;
+			for (var key in bands) {
+				attributes[key] = bands[key];
+			}
+			if (context) {
+				attributes.screen = String(context.screen || '');
+				attributes.game_level = Number(context.level || 0);
+				attributes.build = String(context.build || '');
+			}
+			// Sentry log attributes are strings, numbers or booleans.
+			for (var name in attributes) {
+				if (attributes[name] === null || attributes[name] === undefined) {
+					delete attributes[name];
+				}
+			}
 			// Sending loads Sentry's code: wait for a quiet moment.
 			var send = function () {
-				sentry().captureMessage('Performance sample', { level: 'info', tags: tags, contexts: { perf: s }, fingerprint: ['performance-sample'] });
+				withSentry(function (S) {
+					S.logger.info('Performance sample', attributes);
+					S.flush(5000);
+				});
 			};
 			if (window.requestIdleCallback) {
 				window.requestIdleCallback(send, { timeout: 5000 });
@@ -294,28 +408,29 @@ body {
 			} catch (err) {
 				return;
 			}
-			if (!sentry()) {
-				return;
-			}
-			sentry().captureEvent({
-				level: e.level || 'error',
-				exception: { values: [{
-					type: e.type || 'GodotError',
-					value: e.value || '',
-					mechanism: { type: 'godot', handled: false },
-					stacktrace: e.frames && e.frames.length ? { frames: e.frames } : undefined,
-				}] },
-				tags: { source: 'godot' },
+			withSentry(function (S) {
+				S.captureEvent({
+					level: e.level || 'error',
+					exception: { values: [{
+						type: e.type || 'GodotError',
+						value: e.value || '',
+						mechanism: { type: 'godot', handled: false },
+						stacktrace: e.frames && e.frames.length ? { frames: e.frames } : undefined,
+					}] },
+					tags: { source: 'godot' },
+				});
 			});
 		},
 	};
 
-	window.sentryOnLoad = function () {
+	function startSentry() {
 		var host = window.location.hostname;
-		Sentry.init({
+		window.Sentry.init({
+			dsn: DSN,
 			release: RELEASE,
 			environment: (host === 'nerdgeekhero.com' || host === 'www.nerdgeekhero.com') ? 'production' : 'development',
 			sendDefaultPii: false,
+			enableLogs: true,
 			beforeSend: function (event) {
 				if (context) {
 					event.contexts = event.contexts || {};
@@ -328,14 +443,13 @@ body {
 						event.tags.game_level = String(context.level);
 					}
 				}
-				var perf = event.tags && event.tags.source === 'perf';
-				if (log.length && !perf) {
+				if (log.length) {
 					event.breadcrumbs = (event.breadcrumbs || []).concat(log);
 				}
 				return event;
 			},
 		});
-	};
+	}
 
 	// The last visit ended without the page being hidden: it crashed.
 	var last = null;
@@ -357,22 +471,22 @@ body {
 		remember(true);
 	});
 
-	// By DOMContentLoaded the loader script, which follows this one, has run.
 	document.addEventListener('DOMContentLoaded', function () {
-		if (!sentry()) {
-			return;
-		}
 		if (last && last.open) {
-			sentry().captureMessage('Previous session ended unexpectedly', {
-				level: 'warning',
-				tags: { source: 'session' },
-				extra: { ended_near: new Date(last.at * 1000).toISOString(), last_release: last.release, last_context: last.context },
+			withSentry(function (S) {
+				S.captureMessage('Previous session ended unexpectedly', {
+					level: 'warning',
+					tags: { source: 'session' },
+					extra: { ended_near: new Date(last.at * 1000).toISOString(), last_release: last.release, last_context: last.context },
+				});
 			});
 		}
 		var canvas = document.getElementById('canvas');
 		if (canvas) {
 			canvas.addEventListener('webglcontextlost', function () {
-				sentry().captureMessage('WebGL context lost', { level: 'error', tags: { source: 'webgl' } });
+				withSentry(function (S) {
+					S.captureMessage('WebGL context lost', { level: 'error', tags: { source: 'webgl' } });
+				});
 			});
 		}
 		// The page's loader shows startup failures (missing browser
@@ -384,14 +498,15 @@ body {
 				var text = (notice.textContent || '').trim();
 				if (!reported && text) {
 					reported = true;
-					sentry().captureMessage('Game failed to start: ' + text.slice(0, 300), { level: 'error', tags: { source: 'startup' } });
+					withSentry(function (S) {
+						S.captureMessage('Game failed to start: ' + text.slice(0, 300), { level: 'error', tags: { source: 'startup' } });
+					});
 				}
 			}).observe(notice, { childList: true, subtree: true, characterData: true });
 		}
 	});
 })();
 </script>
-<script src="https://js.sentry-cdn.com/0f3ff290ced4cc24d1bff52c175e546e.min.js" crossorigin="anonymous"></script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -410,7 +525,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"index.20261229175059.pck","experimentalVK":false,"fileSizes":{"index.20261229175059.pck":3729196,"index.wasm":39509339},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"index.20261229181310.pck","experimentalVK":false,"fileSizes":{"index.20261229181310.pck":3729196,"index.wasm":39509339},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
